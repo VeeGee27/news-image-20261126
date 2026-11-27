@@ -1,47 +1,45 @@
-"""news-image-20261126 entrypoint — stdlib only.
+#!/usr/bin/env python3
+"""news-image-20261126 v2.1 entrypoint (graded).
 
-Copies the pre-rendered entry.png to $MAKEFUN_OUTPUT_DIR and byte-verifies
-the copy. No drawing happens here: the grading container is stdlib-only,
-so this file must never import PIL or any third-party package.
+Copies the pre-rendered entry.png into $MAKEFUN_OUTPUT_DIR and checks the
+copy byte-for-byte against the source with SHA-256. Stdlib only — no PIL,
+no drawing, no network. The grader runs `python3 -P -s /bot/main.py`
+with MAKEFUN_OUTPUT_DIR=/output on a read-only filesystem, so this file
+must never write anywhere except that directory.
 """
 import hashlib
 import os
 import shutil
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "entry.png")
 
-def _sha256(path):
+
+def sha256_file(path):
     h = hashlib.sha256()
-    size = 0
-    with open(path, "rb") as f:
-        while True:
-            chunk = f.read(65536)
-            if not chunk:
-                break
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
             h.update(chunk)
-            size += len(chunk)
-    return h.hexdigest(), size
+    return h.hexdigest()
 
 
 def main():
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
     if not out_dir:
-        print("MAKEFUN_OUTPUT_DIR is not set", file=sys.stderr)
+        sys.stderr.write("error: MAKEFUN_OUTPUT_DIR is not set\n")
         return 1
-    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry.png")
-    if not os.path.isfile(src):
-        print("entry.png not found next to main.py: %s" % src, file=sys.stderr)
+    if not os.path.isfile(SRC):
+        sys.stderr.write("error: entry.png is missing next to main.py\n")
         return 1
     os.makedirs(out_dir, exist_ok=True)
     dst = os.path.join(out_dir, "entry.png")
-    shutil.copyfile(src, dst)
-    expected, _ = _sha256(src)
-    actual, size = _sha256(dst)
-    if expected != actual:
-        print("byte verification failed: copy differs from entry.png",
-              file=sys.stderr)
+    shutil.copyfile(SRC, dst)
+    if sha256_file(SRC) != sha256_file(dst):
+        sys.stderr.write("error: copied entry.png does not match the source\n")
         return 1
-    print("wrote %s (%d bytes, byte-verified)" % (dst, size))
+    print("wrote %s (%d bytes, byte-identical)"
+          % (dst, os.path.getsize(dst)))
     return 0
 
 
